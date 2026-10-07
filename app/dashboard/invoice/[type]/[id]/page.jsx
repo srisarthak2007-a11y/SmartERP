@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { getActiveCompany } from "@/lib/activeCompany";
@@ -35,6 +35,8 @@ export default function InvoicePage() {
   const [ledger, setLedger] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+const invoiceRef = useRef(null);
 
   useEffect(() => {
     if (cfg) load();
@@ -83,6 +85,27 @@ export default function InvoicePage() {
   if (error) {
     return <p className="p-6 text-sm text-destructive">{error}</p>;
   }
+  async function downloadPdf() {
+  if (!invoiceRef.current) return;
+  setDownloading(true);
+  try {
+    const html2pdf = (await import("html2pdf.js")).default;
+    await html2pdf()
+      .set({
+        margin: 10,
+        filename: `${voucher.invoice_no}.pdf`,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      })
+      .from(invoiceRef.current)
+      .save();
+  } catch (err) {
+    alert("PDF download failed. Please use the Print button instead.");
+  } finally {
+    setDownloading(false);
+  }
+}
 
   const subtotal = (voucher.total_amount || 0) - (voucher.gst_amount || 0);
 
@@ -90,10 +113,13 @@ export default function InvoicePage() {
     <div className="mx-auto max-w-3xl">
       <div className="no-print mb-4 flex gap-2">
         <Button variant="outline" onClick={() => router.back()}>← Back</Button>
-        <Button onClick={() => window.print()}>Print / Save as PDF</Button>
+        <Button onClick={downloadPdf} disabled={downloading}>
+  {downloading ? "Preparing PDF..." : "Download PDF"}
+</Button>
+<Button variant="outline" onClick={() => window.print()}>Print</Button>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-8 shadow-sm">
+      <div ref={invoiceRef} className="rounded-lg border border-border bg-card p-8 shadow-sm">
         <div className="mb-6 flex items-start justify-between border-b border-border pb-4">
           <div>
             <h1 className="text-xl font-bold">{company?.name || "Your Company"}</h1>
